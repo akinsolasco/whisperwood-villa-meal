@@ -487,12 +487,14 @@ class DashboardWindow(QWidget):
     def create_dropdown_option_buttons(self, parent, combo, add_x, y, delete_x):
         add_btn = QPushButton("+", parent)
         add_btn.setGeometry(add_x, y, 38, 42)
+        add_btn.setAccessibleName("Add dropdown option")
         add_btn.setToolTip("Add the typed value to this dropdown")
         add_btn.setStyleSheet(self.secondary_btn_style())
         add_btn.clicked.connect(lambda: self.add_dropdown_option(combo))
 
-        delete_btn = QPushButton("Del", parent)
+        delete_btn = QPushButton("-", parent)
         delete_btn.setGeometry(delete_x, y, 50, 42)
+        delete_btn.setAccessibleName("Delete dropdown option")
         delete_btn.setToolTip("Delete the selected option from this dropdown")
         delete_btn.setStyleSheet(self.secondary_btn_style())
         delete_btn.clicked.connect(lambda: self.delete_dropdown_option(combo))
@@ -1133,8 +1135,8 @@ class DashboardWindow(QWidget):
             else:
                 label.setStyleSheet("background: transparent; border: none;")
 
-    def wrap_scroll_page(self, content: QWidget, min_height: int):
-        content.setMinimumSize(self.page_base_width, min_height)
+    def wrap_scroll_page(self, content: QWidget, min_height: int, min_width: Optional[int] = None):
+        content.setMinimumSize(min_width or self.page_base_width, min_height)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -1280,7 +1282,7 @@ class DashboardWindow(QWidget):
         page.setStyleSheet("background: transparent;")
 
         self.residents_panel = QFrame(page)
-        self.residents_panel.setGeometry(0, 0, 330, 1110)
+        self.residents_panel.setGeometry(0, 0, 300, 1110)
         self.apply_frame_style(self.residents_panel, "background-color: #121212; border-radius: 22px; border: 1px solid #1f1f1f;")
 
         title = QLabel("Residents", self.residents_panel)
@@ -1288,12 +1290,15 @@ class DashboardWindow(QWidget):
         title.setStyleSheet("font-size: 18px; font-weight: 700;")
 
         self.search_resident = QLineEdit(self.residents_panel)
-        self.search_resident.setGeometry(18, 55, 294, 40)
+        self.search_resident.setGeometry(16, 55, 268, 40)
         self.search_resident.setPlaceholderText("Search name, UID, room...")
         self.search_resident.setStyleSheet(self.input_style())
 
         self.resident_list = QListWidget(self.residents_panel)
-        self.resident_list.setGeometry(18, 110, 294, 982)
+        self.resident_list.setGeometry(16, 110, 268, 982)
+        self.resident_list.setWordWrap(True)
+        self.resident_list.setSpacing(6)
+        self.resident_list.setUniformItemSizes(False)
         self.resident_list.setStyleSheet("""
             QListWidget {
                 background-color: transparent;
@@ -1306,8 +1311,7 @@ class DashboardWindow(QWidget):
                 background-color: #ffffff;
                 border: 1px solid #d8e1ea;
                 border-radius: 8px;
-                padding: 12px;
-                margin-bottom: 8px;
+                padding: 9px 10px;
             }
             QListWidget::item:hover {
                 background-color: #eef4f8;
@@ -1321,7 +1325,7 @@ class DashboardWindow(QWidget):
         """)
 
         self.form_panel = QFrame(page)
-        self.form_panel.setGeometry(345, 0, 420, 1110)
+        self.form_panel.setGeometry(316, 0, 410, 1110)
         self.apply_frame_style(self.form_panel, "background-color: #121212; border-radius: 22px; border: 1px solid #1f1f1f;")
 
         self.form_heading = QLabel("Resident Information", self.form_panel)
@@ -1364,7 +1368,7 @@ class DashboardWindow(QWidget):
         self.lbl_name.setStyleSheet(self.label_style())
 
         self.txt_name = QLineEdit(self.form_panel)
-        self.txt_name.setGeometry(22, 152, 376, 42)
+        self.txt_name.setGeometry(22, 152, 366, 42)
         self.txt_name.setStyleSheet(self.input_style())
 
         self.lbl_room = QLabel("Room", self.form_panel)
@@ -1391,8 +1395,8 @@ class DashboardWindow(QWidget):
             "Select diet or type custom",
         )
         self.txt_diet.setProperty("option_key", "diet")
-        self.txt_diet.setGeometry(22, 302, 266, 42)
-        self.btn_add_diet_option, self.btn_delete_diet_option = self.create_dropdown_option_buttons(self.form_panel, self.txt_diet, 298, 302, 348)
+        self.txt_diet.setGeometry(22, 302, 256, 42)
+        self.btn_add_diet_option, self.btn_delete_diet_option = self.create_dropdown_option_buttons(self.form_panel, self.txt_diet, 286, 302, 330)
 
         self.lbl_allergies = QLabel("Texture", self.form_panel)
         self.lbl_allergies.setGeometry(22, 355, 140, 18)
@@ -1404,8 +1408,8 @@ class DashboardWindow(QWidget):
             "Select texture or type custom",
         )
         self.txt_allergies.setProperty("option_key", "texture")
-        self.txt_allergies.setGeometry(22, 377, 266, 42)
-        self.btn_add_texture_option, self.btn_delete_texture_option = self.create_dropdown_option_buttons(self.form_panel, self.txt_allergies, 298, 377, 348)
+        self.txt_allergies.setGeometry(22, 377, 256, 42)
+        self.btn_add_texture_option, self.btn_delete_texture_option = self.create_dropdown_option_buttons(self.form_panel, self.txt_allergies, 286, 377, 330)
 
         self.lbl_schedule = QLabel("Fluids", self.form_panel)
         self.lbl_schedule.setGeometry(22, 430, 80, 18)
@@ -1417,15 +1421,15 @@ class DashboardWindow(QWidget):
             "Select fluids or type custom",
         )
         self.txt_schedule.setProperty("option_key", "fluids")
-        self.txt_schedule.setGeometry(22, 452, 266, 42)
-        self.btn_add_fluids_option, self.btn_delete_fluids_option = self.create_dropdown_option_buttons(self.form_panel, self.txt_schedule, 298, 452, 348)
+        self.txt_schedule.setGeometry(22, 452, 256, 42)
+        self.btn_add_fluids_option, self.btn_delete_fluids_option = self.create_dropdown_option_buttons(self.form_panel, self.txt_schedule, 286, 452, 330)
 
         self.lbl_note = QLabel("Note", self.form_panel)
         self.lbl_note.setGeometry(22, 505, 60, 18)
         self.lbl_note.setStyleSheet(self.label_style())
 
         self.txt_note = QTextEdit(self.form_panel)
-        self.txt_note.setGeometry(22, 527, 376, 58)
+        self.txt_note.setGeometry(22, 527, 366, 58)
         self.txt_note.setStyleSheet(self.input_style())
 
         self.lbl_drinks = QLabel("Drinks", self.form_panel)
@@ -1433,7 +1437,7 @@ class DashboardWindow(QWidget):
         self.lbl_drinks.setStyleSheet(self.label_style())
 
         self.txt_drinks = QLineEdit(self.form_panel)
-        self.txt_drinks.setGeometry(22, 617, 376, 42)
+        self.txt_drinks.setGeometry(22, 617, 366, 42)
         self.txt_drinks.setStyleSheet(self.input_style())
 
         self.lbl_source = QLabel("Source document", self.form_panel)
@@ -1445,7 +1449,7 @@ class DashboardWindow(QWidget):
         self.btn_attach_source.setStyleSheet(self.secondary_btn_style())
 
         self.source_doc_label = QLabel("No source document attached", self.form_panel)
-        self.source_doc_label.setGeometry(182, 692, 216, 36)
+        self.source_doc_label.setGeometry(174, 692, 214, 36)
         self.source_doc_label.setWordWrap(True)
         self.source_doc_label.setStyleSheet("font-size: 11px; color: #a7a7a7;")
 
@@ -1462,11 +1466,11 @@ class DashboardWindow(QWidget):
         self.btn_clear_resident_photo.setStyleSheet(self.secondary_btn_style())
 
         self.btn_send_resident_photo = QPushButton("Send Photo", self.form_panel)
-        self.btn_send_resident_photo.setGeometry(278, 756, 120, 36)
+        self.btn_send_resident_photo.setGeometry(268, 756, 120, 36)
         self.btn_send_resident_photo.setStyleSheet(self.secondary_btn_style())
 
         self.resident_photo_label = QLabel("No resident photo attached", self.form_panel)
-        self.resident_photo_label.setGeometry(22, 796, 376, 18)
+        self.resident_photo_label.setGeometry(22, 796, 366, 18)
         self.resident_photo_label.setWordWrap(True)
         self.resident_photo_label.setStyleSheet("font-size: 11px; color: #a7a7a7;")
 
@@ -1507,16 +1511,16 @@ class DashboardWindow(QWidget):
         review_label.setStyleSheet(self.label_style())
 
         self.nurse_review_comment = QTextEdit(self.form_panel)
-        self.nurse_review_comment.setGeometry(22, 982, 376, 68)
+        self.nurse_review_comment.setGeometry(22, 982, 366, 68)
         self.nurse_review_comment.setPlaceholderText("Write what needs review, the source checked, or the observation to verify.")
         self.nurse_review_comment.setStyleSheet(self.input_style())
 
         self.btn_submit_review_request = QPushButton("Submit for Admin Review", self.form_panel)
-        self.btn_submit_review_request.setGeometry(22, 1054, 376, 38)
+        self.btn_submit_review_request.setGeometry(22, 1054, 366, 38)
         self.btn_submit_review_request.setStyleSheet(self.primary_btn_style())
 
         self.preview_panel = QFrame(page)
-        self.preview_panel.setGeometry(780, 0, 438, 805)
+        self.preview_panel.setGeometry(742, 0, 410, 805)
         self.apply_frame_style(self.preview_panel, "background-color: #121212; border-radius: 22px; border: 1px solid #1f1f1f;")
 
         self.preview_heading = QLabel("Live Preview", self.preview_panel)
@@ -1524,11 +1528,11 @@ class DashboardWindow(QWidget):
         self.preview_heading.setStyleSheet("font-size: 18px; font-weight: 700;")
 
         self.btn_go_pairing_after_save = QPushButton("Go to Pairing", self.preview_panel)
-        self.btn_go_pairing_after_save.setGeometry(285, 16, 130, 34)
+        self.btn_go_pairing_after_save.setGeometry(258, 16, 130, 34)
         self.btn_go_pairing_after_save.setStyleSheet(self.secondary_btn_style())
 
         self.epaper_card = QFrame(self.preview_panel)
-        self.epaper_card.setGeometry(22, 60, 394, 210)
+        self.epaper_card.setGeometry(18, 60, 374, 210)
         self.apply_frame_style(self.epaper_card, "background-color: #efefef; border-radius: 18px;")
 
         ep_title = QLabel("E-Paper Preview", self.epaper_card)
@@ -1561,7 +1565,7 @@ class DashboardWindow(QWidget):
         self.ep_note.setStyleSheet("color: #111111; font-size: 13px;")
 
         self.lcd_card = QFrame(self.preview_panel)
-        self.lcd_card.setGeometry(22, 288, 394, 210)
+        self.lcd_card.setGeometry(18, 288, 374, 210)
         self.apply_frame_style(self.lcd_card, "background-color: #0a1831; border-radius: 18px; border: 2px solid #20457b;")
 
         lcd_title = QLabel("LCD Preview", self.lcd_card)
@@ -1569,7 +1573,7 @@ class DashboardWindow(QWidget):
         lcd_title.setStyleSheet("color: white; font-size: 13px; font-weight: 700;")
 
         self.lcd_image = QLabel(self.lcd_card)
-        self.lcd_image.setGeometry(20, 40, 354, 120)
+        self.lcd_image.setGeometry(20, 40, 334, 120)
         self.lcd_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lcd_image.setStyleSheet("""
             QLabel {
@@ -1580,7 +1584,7 @@ class DashboardWindow(QWidget):
         self.lcd_image.hide()
 
         self.lcd_empty_state = QLabel("Add a resident image to preview the LCD display.", self.lcd_card)
-        self.lcd_empty_state.setGeometry(28, 54, 338, 112)
+        self.lcd_empty_state.setGeometry(28, 54, 318, 112)
         self.lcd_empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lcd_empty_state.setWordWrap(True)
         self.lcd_empty_state.setStyleSheet("""
@@ -1596,12 +1600,12 @@ class DashboardWindow(QWidget):
         """)
 
         self.lcd_name = QLabel("Resident Name", self.lcd_card)
-        self.lcd_name.setGeometry(20, 42, 354, 28)
+        self.lcd_name.setGeometry(20, 42, 334, 28)
         self.lcd_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lcd_name.setStyleSheet("color: white; font-size: 22px; font-weight: 700;")
 
         self.lcd_room = QLabel("Room ---", self.lcd_card)
-        self.lcd_room.setGeometry(20, 72, 354, 22)
+        self.lcd_room.setGeometry(20, 72, 334, 22)
         self.lcd_room.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lcd_room.setStyleSheet("color: #d7e3f1; font-size: 14px;")
 
@@ -1619,13 +1623,13 @@ class DashboardWindow(QWidget):
         """)
 
         self.lcd_note = QLabel("No note", self.lcd_card)
-        self.lcd_note.setGeometry(20, 148, 354, 42)
+        self.lcd_note.setGeometry(20, 148, 334, 42)
         self.lcd_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lcd_note.setWordWrap(True)
         self.lcd_note.setStyleSheet("color: #eef2f7; font-size: 13px;")
 
         self.overview_panel = QFrame(self.preview_panel)
-        self.overview_panel.setGeometry(22, 520, 394, 260)
+        self.overview_panel.setGeometry(18, 520, 374, 260)
         self.apply_frame_style(self.overview_panel, "background-color: #1a1a1a; border-radius: 16px; border: 1px solid #262626;")
 
         overview_title = QLabel("Overall Dashboard", self.overview_panel)
@@ -1647,11 +1651,11 @@ class DashboardWindow(QWidget):
             self.record_summary_labels[key] = label
 
         self.record_summary_labels["database_mode"] = QLabel("Data store: checking", self.overview_panel)
-        self.record_summary_labels["database_mode"].setGeometry(210, 14, 160, 22)
+        self.record_summary_labels["database_mode"].setGeometry(190, 14, 166, 22)
         self.record_summary_labels["database_mode"].setAlignment(Qt.AlignmentFlag.AlignRight)
         self.record_summary_labels["database_mode"].setStyleSheet("font-size: 12px; color: #2dd4bf;")
 
-        return self.wrap_scroll_page(page, 1160)
+        return self.wrap_scroll_page(page, 1160, min_width=1168)
 
     # ---------------------------- approvals page ----------------------------
 
@@ -3808,14 +3812,17 @@ class DashboardWindow(QWidget):
         self.pair_resident_list.clear()
 
         for r in self.db.get_residents():
-            label = f"{r['full_name']} | {r.get('room') or 'No room'} | {r['resident_uid']}"
+            room = r.get("room") or "No room"
+            uid = r.get("resident_uid") or "No UID"
+            label = f"{r['full_name']}\nRoom {room}  |  UID {uid}"
             if r.get("paired_device_id"):
                 status = "online" if r.get("paired_device_online") else "offline"
-                label += f" | {status}: {r['paired_device_id']}"
+                label += f"\n{status.title()}  |  {r['paired_device_id']}"
 
             for lw in [self.resident_list, self.pair_resident_list]:
                 item = QListWidgetItem(label)
                 item.setData(Qt.ItemDataRole.UserRole, r["id"])
+                item.setSizeHint(QSize(248, 74 if r.get("paired_device_id") else 58))
                 lw.addItem(item)
 
             if current_main_id is not None and r["id"] == current_main_id:
@@ -3841,7 +3848,7 @@ class DashboardWindow(QWidget):
             "online_devices": "Online devices",
             "pending_requests": "Pending approvals",
             "verification_mismatches": "Display mismatches",
-            "failed_updates": "Failed updates",
+            "failed_updates": "Updates needing attention",
         }
         for key, title in titles.items():
             if hasattr(self, "record_summary_labels") and key in self.record_summary_labels:
@@ -3851,7 +3858,9 @@ class DashboardWindow(QWidget):
                 mode = "Server Mode Connected" if self.control_service_online else "Server Mode Offline"
             else:
                 mode = "Offline Mode"
-            self.record_summary_labels["database_mode"].setText(f"Data store: {mode}")
+            self.record_summary_labels["database_mode"].setText(
+                "Server connected" if mode == "Server Mode Connected" else mode
+            )
 
         overview_values = {
             "active_residents": summary.get("active_residents", 0),
