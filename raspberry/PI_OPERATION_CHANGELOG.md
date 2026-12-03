@@ -101,3 +101,9 @@ systemctl is-active whisperwood-operation whisperwood-control
 curl -s http://127.0.0.1:8000/health
 curl -s http://127.0.0.1:8000/devices
 ```
+## 0.3.13 / ESP32 fw28 LCD monitoring
+
+- Exposes the ESP32 LCD render state, displayed flag, frame checksum, and last render uptime through `GET /operation/devices`.
+- Keeps the previous LCD image while a replacement is being transferred and restores it if the flash commit fails.
+- Reads a complete LCD frame before drawing, so a partial LittleFS read cannot blank the panel.
+- The online IT Admin device table now reports `Displayed`, `Stored`, `Uploading`, or the specific render failure state.

@@ -2287,8 +2287,8 @@ class DashboardWindow(QWidget):
 
         self.it_device_table = QTableWidget(page)
         self.it_device_table.setGeometry(0, 205, 955, 220)
-        self.it_device_table.setColumnCount(9)
-        self.it_device_table.setHorizontalHeaderLabels(["Device", "Online", "IP", "Port", "FW", "Update", "Battery", "Power", "Last Seen"])
+        self.it_device_table.setColumnCount(10)
+        self.it_device_table.setHorizontalHeaderLabels(["Device", "Online", "IP", "Port", "FW", "Update", "LCD", "Battery", "Power", "Last Seen"])
         self.it_device_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.it_device_table.verticalHeader().setVisible(False)
         self.it_device_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -5013,6 +5013,15 @@ class DashboardWindow(QWidget):
 
         self.it_device_table.setRowCount(len(devices))
         for r, d in enumerate(devices):
+            lcd_state = str(d.get("lcd_render_state") or "unknown").replace("_", " ").title()
+            if d.get("lcd_image_displayed") is True:
+                lcd_state = "Displayed"
+            elif d.get("lcd_image_cached") is True and d.get("pending_img_seq"):
+                lcd_state = "Uploading"
+            elif d.get("lcd_image_cached") is True and lcd_state == "Unknown":
+                lcd_state = "Stored"
+            elif d.get("lcd_image_cached") is False and lcd_state == "Unknown":
+                lcd_state = "Not loaded"
             values = [
                 d.get("device_id") or "",
                 "Online" if d.get("is_online") else "Offline",
@@ -5020,6 +5029,7 @@ class DashboardWindow(QWidget):
                 str(d.get("port") or ""),
                 d.get("fw") or "",
                 self.firmware_update_status_text(d, latest_version),
+                lcd_state,
                 self.battery_display_text(d),
                 self.power_state_text(d),
                 format_elapsed_seconds(d.get("last_seen_s")),
@@ -5029,6 +5039,8 @@ class DashboardWindow(QWidget):
                 if c == 0:
                     item.setData(Qt.ItemDataRole.UserRole, d.get("device_id") or d.get("id") or "")
                 if c == 5 and self.device_needs_firmware_update(d, latest_version):
+                    item.setForeground(QColor("#b91c1c"))
+                if c == 6 and lcd_state.lower() in {"load failed", "no buffer", "not loaded"}:
                     item.setForeground(QColor("#b91c1c"))
                 self.it_device_table.setItem(r, c, item)
         self.check_firmware_update_alerts(devices, latest_version)

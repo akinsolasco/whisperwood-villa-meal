@@ -31,7 +31,7 @@ ACK_TIMEOUT_S = int(os.getenv("WHISPERWOOD_ACK_TIMEOUT_S", "90"))
 FIRMWARE_ACK_TIMEOUT_S = int(os.getenv("WHISPERWOOD_FIRMWARE_ACK_TIMEOUT_S", "360"))
 IMAGE_RESYNC_COOLDOWN_S = int(os.getenv("WHISPERWOOD_IMAGE_RESYNC_COOLDOWN_S", "60"))
 SCHEDULE_TICK_INTERVAL_S = int(os.getenv("WHISPERWOOD_SCHEDULE_TICK_INTERVAL_S", "5"))
-APP_VERSION = "0.3.12"
+APP_VERSION = "0.3.13"
 LOCAL_TIMEZONE_NAME = os.getenv("WHISPERWOOD_TIMEZONE", "America/Halifax")
 LOCAL_TIMEZONE_LABEL = os.getenv("WHISPERWOOD_TIMEZONE_LABEL", "Atlantic Time")
 
@@ -250,6 +250,10 @@ class ConnState:
     rssi: Optional[int] = None
     uptime_ms: Optional[int] = None
     lcd_image_cached: Optional[bool] = None
+    lcd_image_displayed: Optional[bool] = None
+    lcd_image_checksum: str = ""
+    lcd_render_state: str = "unknown"
+    lcd_last_render_ms: Optional[int] = None
     epaper_busy: Optional[bool] = None
     last_image_resync_at: float = 0.0
     wifi: str = ""
@@ -420,6 +424,16 @@ def handle_line(st: ConnState, line: str) -> None:
             seq = 0
         if seq:
             st.pending_img_seq = None
+            displayed = parse_bool(kv.get("shown"))
+            if displayed is not None:
+                st.lcd_image_displayed = displayed
+            if kv.get("checksum"):
+                st.lcd_image_checksum = str(kv.get("checksum"))
+            if kv.get("render"):
+                st.lcd_render_state = str(kv.get("render"))
+            persisted = parse_bool(kv.get("persisted"))
+            if persisted is not None:
+                st.lcd_image_cached = persisted
             record_ack(st, "image", seq, line)
         return
 
@@ -431,6 +445,16 @@ def handle_line(st: ConnState, line: str) -> None:
             seq = 0
         if seq:
             st.pending_lcd_seq = None
+            displayed = parse_bool(kv.get("displayed"))
+            if displayed is not None:
+                st.lcd_image_displayed = displayed
+            if kv.get("checksum"):
+                st.lcd_image_checksum = str(kv.get("checksum"))
+            if kv.get("render"):
+                st.lcd_render_state = str(kv.get("render"))
+            lcd_image = parse_bool(kv.get("lcd_image"))
+            if lcd_image is not None:
+                st.lcd_image_cached = lcd_image
             record_ack(st, "lcd", seq, line)
         return
 
@@ -492,6 +516,14 @@ def handle_line(st: ConnState, line: str) -> None:
             st.lcd_image_cached = lcd_image
             if not lcd_image:
                 queue_cached_image_resync(st, "esp reported no lcd image")
+        lcd_displayed = parse_bool(kv.get("lcd_displayed"))
+        if lcd_displayed is not None:
+            st.lcd_image_displayed = lcd_displayed
+        if kv.get("lcd_checksum"):
+            st.lcd_image_checksum = str(kv.get("lcd_checksum"))
+        if kv.get("lcd_state"):
+            st.lcd_render_state = str(kv.get("lcd_state"))
+        st.lcd_last_render_ms = parse_int(kv.get("lcd_render_ms"), minimum=0)
         st.epaper_busy = parse_bool(kv.get("epaper_busy"))
         st.last_status_at = time.time()
         st.wifi = kv.get("wifi", "")
@@ -867,6 +899,10 @@ def device_to_json(st: ConnState) -> Dict[str, Any]:
         "rssi": st.rssi,
         "uptime_ms": st.uptime_ms,
         "lcd_image_cached": st.lcd_image_cached,
+        "lcd_image_displayed": st.lcd_image_displayed,
+        "lcd_checksum": st.lcd_image_checksum,
+        "lcd_render_state": st.lcd_render_state,
+        "lcd_last_render_ms": st.lcd_last_render_ms,
         "epaper_busy": bool(st.epaper_busy or st.pending_seq is not None),
         "ota_busy": bool(st.pending_ota_seq is not None),
         "pi_cached_image": bool(st.device_id and has_cached_device_image(st.device_id)),

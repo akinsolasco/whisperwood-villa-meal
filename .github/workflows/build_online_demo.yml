@@ -50,6 +50,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/online-v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist_installer/WhisperwoodOnlineDemoSetup.exe
+          files: |
+            dist_installer/WhisperwoodOnlineDemoSetup.exe
+            firmware/ESP32S3overall-fw28-lcd-monitor/ESP32S3overall/ESP32S3overall-fw28.ino.bin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
