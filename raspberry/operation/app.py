@@ -370,14 +370,25 @@ def close_conn(st: ConnState, reason: str = "") -> None:
         st.closed = True
         st.disconnected_at = time.time()
         st.offline_reason = reason or "connection closed"
-        st.pending_seq = None
-        st.pending_img_seq = None
-        st.pending_lcd_seq = None
-        st.pending_ota_seq = None
         if st in CONNS:
             CONNS.remove(st)
-        for event in st.ack_events.values():
-            event.set()
+        # A display transaction can deliberately reconnect the ESP32 after it
+        # has received the command, because the e-paper/LCD frame needs a
+        # large contiguous RAM block. Keep its pending ACK state alive so a
+        # quick HELLO can transfer it to the replacement connection. If this
+        # was not a pending display/OTA transaction, wake normal waiters now.
+        has_pending = any(
+            value is not None
+            for value in (
+                st.pending_seq,
+                st.pending_img_seq,
+                st.pending_lcd_seq,
+                st.pending_ota_seq,
+            )
+        )
+        if not has_pending:
+            for event in st.ack_events.values():
+                event.set()
     try:
         st.sock.close()
     except Exception:
@@ -389,6 +400,14 @@ def register_device(st: ConnState, dev_id: str, fw: Optional[str]) -> None:
     with LOCK:
         old = DEVICES.get(dev_id)
         if old and old is not st:
+            # Carry an in-flight command across the expected reconnect caused
+            # by the firmware's display-memory handoff.
+            st.pending_seq = old.pending_seq
+            st.pending_img_seq = old.pending_img_seq
+            st.pending_lcd_seq = old.pending_lcd_seq
+            st.pending_ota_seq = old.pending_ota_seq
+            st.ack_events = old.ack_events
+            st.ack_results = old.ack_results
             close_conn(old, "replaced")
         st.device_id = dev_id
         st.fw = fw

@@ -10,10 +10,10 @@ else:
 ASSETS_DIR = BASE_DIR / "assets"
 
 APP_NAME = "Enhanced Living Whisperwood Online Demo"
-APP_VERSION = "0.1.6"
+APP_VERSION = "0.1.7"
 APP_CHANNEL = "online-demo"
 RELEASE_TAG_PREFIX = "online-v"
-LATEST_ESP32_FIRMWARE_VERSION = "fw29"
+LATEST_ESP32_FIRMWARE_VERSION = "fw30"
 DEFAULT_PI_BASE_URL = "http://localhost:8080"
 DEFAULT_CONTROL_SERVICE_HOST = "https://continental-full-travelling-local.trycloudflare.com"
 DEFAULT_CONTROL_SERVICE_PORT = 443
