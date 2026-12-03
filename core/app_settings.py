@@ -140,7 +140,32 @@ class AppSettingsStore:
                 settings = json.load(fh)
         except Exception:
             settings = self.default_settings()
-        return self._normalize(settings)
+        settings = self._normalize(settings)
+        if self._refresh_demo_tunnel_profile(settings):
+            self.save(settings)
+        return settings
+
+    def _refresh_demo_tunnel_profile(self, settings: Dict) -> bool:
+        """Keep an active online-demo profile aligned with the current quick tunnel."""
+        current_host = (DEFAULT_CONTROL_SERVICE_HOST or "").strip().rstrip("/")
+        if not current_host or "trycloudflare.com" not in current_host:
+            return False
+
+        changed = False
+        for profile in settings.get("profiles", []):
+            if not profile.get("is_active"):
+                continue
+            configured_host = (profile.get("host") or "").strip().rstrip("/")
+            if "trycloudflare.com" not in configured_host or configured_host == current_host:
+                continue
+            profile.update({
+                "host": DEFAULT_CONTROL_SERVICE_HOST,
+                "port": DEFAULT_CONTROL_SERVICE_PORT,
+                "api_key_protected": _protect_secret(DEFAULT_CONTROL_SERVICE_API_KEY),
+                "description": "Current online demo Raspberry Pi Control Service.",
+            })
+            changed = True
+        return changed
 
     def save(self, settings: Dict):
         self.path.parent.mkdir(parents=True, exist_ok=True)
