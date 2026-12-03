@@ -56,7 +56,10 @@ class DashboardWindow(QWidget):
         self.server_mode = self.current_user.get("data_source") == "server" or self.settings.get_mode() == APP_MODE_SERVER
         self.db = ServerDataService() if self.server_mode else DatabaseService()
         self.db.ensure_tables()
-        self.dropdown_options = self.load_dropdown_options()
+        # Use the local/default list while the window is being built. Shared
+        # options are refreshed after the dashboard is visible so a slow
+        # online request cannot delay the first paint.
+        self.dropdown_options = self.load_dropdown_options(include_shared=False)
         self.gateway = ServerGatewayClient() if self.server_mode else GatewayClient()
         self.gateway_online = False
         self.control_service_online = False
@@ -67,6 +70,8 @@ class DashboardWindow(QWidget):
         self.latest_firmware_release: Dict[str, Any] = {}
         self.latest_firmware_checked_at = 0.0
         self.firmware_update_last_popup: Dict[str, float] = {}
+        self._refresh_in_progress = False
+        self._initial_data_loaded = False
 
         self.drag_pos = None
         self.normal_geometry = None
@@ -120,17 +125,9 @@ class DashboardWindow(QWidget):
         self.control_status_timer.timeout.connect(self.refresh_control_connection_status)
 
         self.new_resident()
-        self.refresh_all()
-        self.load_residents()
-        self.load_recent_logs()
-        self.refresh_dashboard_summary()
-        self.load_approvals()
-        self.load_resident_audit()
-        self.load_verification_page()
-        self.load_it_health()
         self.control_status_timer.start()
+        QTimer.singleShot(0, self.load_initial_online_data)
         QTimer.singleShot(0, self.position_window_controls)
-        QTimer.singleShot(200, self.refresh_control_connection_status)
         QTimer.singleShot(650, lambda: self.load_battery_alert_settings())
         if self.current_user.get("password_must_change"):
             QTimer.singleShot(300, self.show_required_password_change)
@@ -433,9 +430,9 @@ class DashboardWindow(QWidget):
             return None
         return options if isinstance(options, dict) else None
 
-    def load_dropdown_options(self):
+    def load_dropdown_options(self, include_shared=True):
         local_options = self.load_local_dropdown_options()
-        shared_options = self.load_shared_dropdown_options()
+        shared_options = self.load_shared_dropdown_options() if include_shared else None
         stored = shared_options if shared_options is not None else local_options
         merged = {
             key: self.normalize_option_list(
@@ -448,6 +445,48 @@ class DashboardWindow(QWidget):
         if shared_options is not None and merged != shared_options:
             self.save_shared_dropdown_options(merged, notify=False)
         return merged
+
+    def refresh_shared_dropdown_options(self):
+        """Refresh shared choices without delaying the dashboard's first paint."""
+        if not self.server_mode:
+            return
+        options = self.load_dropdown_options(include_shared=True)
+        if options == self.dropdown_options:
+            return
+
+        current_values = {
+            "diet": self.field_text(self.txt_diet),
+            "texture": self.field_text(self.txt_allergies),
+            "fluids": self.field_text(self.txt_schedule),
+        }
+        self.dropdown_options = options
+        combos = {
+            "diet": self.txt_diet,
+            "texture": self.txt_allergies,
+            "fluids": self.txt_schedule,
+        }
+        for key, combo in combos.items():
+            current = current_values.get(key, "")
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItems(self.dropdown_options.get(key, []))
+            combo.setCurrentIndex(-1)
+            if current:
+                combo.setEditText(current)
+            combo.blockSignals(False)
+
+    def load_initial_online_data(self):
+        """Show the dashboard first, then perform one consolidated refresh."""
+        if self._initial_data_loaded:
+            return
+        self._initial_data_loaded = True
+        try:
+            self.refresh_shared_dropdown_options()
+        except Exception:
+            # The local/default options remain usable when the server is slow
+            # or temporarily unavailable.
+            pass
+        self.refresh_all()
 
     def save_local_dropdown_options(self):
         path = self.dropdown_options_file()
@@ -3624,11 +3663,15 @@ class DashboardWindow(QWidget):
         self.load_control_services()
 
     def refresh_all(self):
+        if self._refresh_in_progress:
+            return
+        self._refresh_in_progress = True
         busy = self.begin_button_busy(getattr(self, "btn_refresh_devices", None), "Refreshing...")
         try:
             self.refresh_control_connection_status()
             self.refresh_devices()
         finally:
+            self._refresh_in_progress = False
             self.end_button_busy(busy)
 
     def apply_role_permissions(self):
@@ -4658,7 +4701,7 @@ class DashboardWindow(QWidget):
         return friendly_error_message(result.get("error") or "Control Service Offline or Unreachable")
 
     def load_it_health(self):
-        if not hasattr(self, "it_control_stack"):
+        if not self.can_view_technical() or not hasattr(self, "it_control_stack"):
             return
         if self.it_control_stack.currentIndex() == 0:
             self.refresh_control_dashboard()

@@ -10,7 +10,7 @@ else:
 ASSETS_DIR = BASE_DIR / "assets"
 
 APP_NAME = "Enhanced Living Whisperwood Online Demo"
-APP_VERSION = "0.1.1"
+APP_VERSION = "0.1.2"
 APP_CHANNEL = "online-demo"
 RELEASE_TAG_PREFIX = "online-v"
 LATEST_ESP32_FIRMWARE_VERSION = "fw31"
