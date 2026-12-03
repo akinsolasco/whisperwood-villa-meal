@@ -2,6 +2,8 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 import time
 
 from config import APP_NAME, APP_VERSION, ASSETS_DIR
+from core.app_settings import APP_MODE_SERVER, AppSettingsStore
+from core.control_service_client import ControlServiceClient
 from core.updater import UpdaterService
 
 
@@ -88,6 +90,37 @@ class UpdateWorker(QtCore.QObject):
             self.finished.emit({"action": "continue", "message": f"Update check failed: {exc}"})
 
 
+class StartupPreparationWorker(QtCore.QObject):
+    """Warm only connection/configuration state; never load protected resident data."""
+
+    finished = QtCore.pyqtSignal(dict)
+
+    @QtCore.pyqtSlot()
+    def run(self):
+        result = {
+            "server_mode": False,
+            "server_online": False,
+            "static_ready": True,
+        }
+        try:
+            settings = AppSettingsStore()
+            result["server_mode"] = settings.get_mode() == APP_MODE_SERVER
+            profile = settings.get_active_profile()
+            if result["server_mode"] and profile.get("host") and profile.get("api_key"):
+                health = ControlServiceClient(
+                    profile.get("host") or "",
+                    profile.get("port") or 7000,
+                    profile.get("api_key") or "",
+                    timeout=3.0,
+                ).health()
+                result["server_online"] = bool(health.get("ok"))
+                result["server_version"] = (health.get("data") or {}).get("version") if isinstance(health.get("data"), dict) else ""
+        except Exception as exc:
+            # Login still owns the final connection/authentication decision.
+            result["error"] = str(exc)
+        self.finished.emit(result)
+
+
 class SplashScreen(QtWidgets.QWidget):
     finished = QtCore.pyqtSignal()
 
@@ -99,9 +132,13 @@ class SplashScreen(QtWidgets.QWidget):
         self.message_index = 0
         self.update_checked = False
         self.update_in_progress = False
+        self.startup_preparation_done = False
+        self.startup_preparation_started = False
+        self.startup_preparation_result = {}
         self.ready_hold_until = 0.0
         self.loading_base_text = "Starting"
         self.updater = UpdaterService()
+        self.static_assets = {}
 
         self.messages = [
             "Initializing secure environment",
@@ -114,8 +151,22 @@ class SplashScreen(QtWidgets.QWidget):
         self.setWindowFlags(QtCore.Qt.WindowType.FramelessWindowHint)
         self.setStyleSheet("background-color: #090909;")
 
+        self.preload_static_assets()
         self.build_ui()
         self.start_animations()
+        QtCore.QTimer.singleShot(0, self.start_startup_preparation)
+
+    def preload_static_assets(self):
+        for key, filename in {
+            "logo": "enhanced_living_whisperwood_logo_transparent.png",
+            "login_photo": "senior-woman-talking-with-her-doctor.jpg",
+        }.items():
+            path = ASSETS_DIR / filename
+            if not path.exists():
+                continue
+            pixmap = QtGui.QPixmap(str(path))
+            if not pixmap.isNull():
+                self.static_assets[key] = pixmap
 
     def build_ui(self):
         self.container = QtWidgets.QFrame(self)
@@ -142,7 +193,8 @@ class SplashScreen(QtWidgets.QWidget):
         self.logo.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
 
         if self.logo_path.exists():
-            pix = QtGui.QPixmap(str(self.logo_path)).scaled(
+            source = self.static_assets.get("logo") or QtGui.QPixmap(str(self.logo_path))
+            pix = source.scaled(
                 456, 126,
                 QtCore.Qt.AspectRatioMode.KeepAspectRatio,
                 QtCore.Qt.TransformationMode.SmoothTransformation
@@ -244,7 +296,7 @@ class SplashScreen(QtWidgets.QWidget):
         self.progress.setValue(self.progress_value)
         self.percent.setText(f"{self.progress_value}%")
 
-        if self.progress_value >= 100 and not self.update_in_progress:
+        if self.progress_value >= 100 and not self.update_in_progress and self.startup_preparation_done:
             if self.ready_hold_until and time.monotonic() < self.ready_hold_until:
                 self.progress_value = 100
                 return
@@ -252,6 +304,40 @@ class SplashScreen(QtWidgets.QWidget):
             self.progress_timer.stop()
             self.loading_label.setText("Ready")
             QtCore.QTimer.singleShot(300, self.finish)
+        elif self.progress_value >= 100 and not self.startup_preparation_done:
+            self.progress_value = 100
+            self.loading_base_text = "Preparing secure login"
+            self.boot_log.setText("Preparing secure login interface...")
+
+    def start_startup_preparation(self):
+        if self.startup_preparation_started:
+            return
+        self.startup_preparation_started = True
+        self.loading_base_text = "Preparing startup"
+        self.boot_log.setText("Loading secure app resources...")
+
+        self.startup_thread = QtCore.QThread(self)
+        self.startup_worker = StartupPreparationWorker()
+        self.startup_worker.moveToThread(self.startup_thread)
+        self.startup_thread.started.connect(self.startup_worker.run)
+        self.startup_worker.finished.connect(self.handle_startup_preparation)
+        self.startup_worker.finished.connect(self.startup_thread.quit)
+        self.startup_worker.finished.connect(self.startup_worker.deleteLater)
+        self.startup_thread.finished.connect(self.startup_thread.deleteLater)
+        self.startup_thread.start()
+
+    def handle_startup_preparation(self, result: dict):
+        self.startup_preparation_result = result or {}
+        self.startup_preparation_done = True
+        if result.get("server_online"):
+            self.subtitle.setText("Secure connection ready")
+            self.boot_log.setText("Demo Control Service is ready for login.")
+        elif result.get("server_mode"):
+            self.subtitle.setText("Preparing secure login")
+            self.boot_log.setText("Connection check finished; login will verify the server.")
+        else:
+            self.subtitle.setText("Preparing login interface")
+            self.boot_log.setText("Local login resources are ready.")
 
     def start_update_check(self):
         self.update_in_progress = True

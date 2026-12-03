@@ -32,8 +32,9 @@ class LoginWorker(QtCore.QObject):
 class LoginWindow(QtWidgets.QWidget):
     login_success = QtCore.pyqtSignal(dict)
 
-    def __init__(self):
+    def __init__(self, preloaded_assets=None):
         super().__init__()
+        self.preloaded_assets = preloaded_assets or {}
         self.drag_pos = None
         self.login_thread = None
         self.login_worker = None
@@ -75,7 +76,8 @@ class LoginWindow(QtWidgets.QWidget):
         """)
 
         if self.photo_path.exists():
-            pix = QtGui.QPixmap(str(self.photo_path)).scaled(
+            source = self.preloaded_assets.get("login_photo") or QtGui.QPixmap(str(self.photo_path))
+            pix = source.scaled(
                 570, 716,
                 QtCore.Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                 QtCore.Qt.TransformationMode.SmoothTransformation
@@ -110,7 +112,8 @@ class LoginWindow(QtWidgets.QWidget):
         self.logo.setGeometry(50, 8, 370, 118)
         self.logo.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         if self.logo_path.exists():
-            pix = QtGui.QPixmap(str(self.logo_path)).scaled(
+            source = self.preloaded_assets.get("logo") or QtGui.QPixmap(str(self.logo_path))
+            pix = source.scaled(
                 360, 112,
                 QtCore.Qt.AspectRatioMode.KeepAspectRatio,
                 QtCore.Qt.TransformationMode.SmoothTransformation

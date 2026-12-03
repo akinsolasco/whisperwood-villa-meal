@@ -58,7 +58,7 @@ class AppController:
                 self.login.deleteLater()
             except Exception:
                 pass
-        self.login = LoginWindow()
+        self.login = LoginWindow(preloaded_assets=getattr(self.splash, "static_assets", {}))
         self.login.login_success.connect(self.show_dashboard)
 
     def start(self):
@@ -84,7 +84,10 @@ class AppController:
                 self.dashboard.deleteLater()
             except Exception:
                 pass
-        self.dashboard = DashboardWindow(current_user=user)
+        self.dashboard = DashboardWindow(
+            current_user=user,
+            preloaded_assets=getattr(self.splash, "static_assets", {}),
+        )
         self.dashboard.logout_requested.connect(self.show_login)
         self.dashboard.show()
         if self.login is not None:

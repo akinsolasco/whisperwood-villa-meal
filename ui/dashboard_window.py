@@ -45,8 +45,9 @@ class DashboardWindow(QWidget):
     logout_requested = pyqtSignal()
     resident_display_finished = pyqtSignal(dict)
 
-    def __init__(self, current_user: Optional[Dict[str, Any]] = None):
+    def __init__(self, current_user: Optional[Dict[str, Any]] = None, preloaded_assets=None):
         super().__init__()
+        self.preloaded_assets = preloaded_assets or {}
         self.current_user = current_user or {"id": None, "username": "admin", "role": "ADMIN"}
         self.current_role = self.normalize_role(self.current_user.get("role", "NURSE_ADMIN"))
         self.dropdown_option_defaults = {
@@ -663,8 +664,9 @@ class DashboardWindow(QWidget):
         self.logo.setGeometry(10, 12, 224, 98)
         self.logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         if self.logo_path.exists():
+            source = self.preloaded_assets.get("logo") or QPixmap(str(self.logo_path))
             self.logo.setPixmap(
-                QPixmap(str(self.logo_path)).scaled(
+                source.scaled(
                     216, 92,
                     Qt.AspectRatioMode.KeepAspectRatio,
                     Qt.TransformationMode.SmoothTransformation
