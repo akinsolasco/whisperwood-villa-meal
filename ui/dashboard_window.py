@@ -25,6 +25,9 @@ from config import (
     ASSETS_DIR,
     ROLE_LABELS,
     APP_DATA_DIR,
+    DEFAULT_CONTROL_SERVICE_HOST,
+    DEFAULT_CONTROL_SERVICE_PORT,
+    DEFAULT_CONTROL_SERVICE_API_KEY,
     LATEST_ESP32_FIRMWARE_VERSION,
 )
 from auth.auth_service import AuthService
@@ -2445,7 +2448,7 @@ class DashboardWindow(QWidget):
         self.esp32_pi_host.setPlaceholderText("172.20.0.240")
         self.esp32_pi_host.setStyleSheet(self.input_style())
 
-        port2_label = QLabel("TCP Port", wifi_panel)
+        port2_label = QLabel("Gateway Port", wifi_panel)
         port2_label.setGeometry(710, 160, 100, 18)
         port2_label.setStyleSheet(self.label_style())
         self.esp32_pi_port = QLineEdit(wifi_panel)
@@ -4339,8 +4342,25 @@ class DashboardWindow(QWidget):
         if hasattr(self, "control_profile_combo"):
             row = self.control_profile_combo.currentData()
             if row:
-                return row
-        return self.db.get_active_control_profile() or {}
+                profile = dict(row)
+            else:
+                profile = self.db.get_active_control_profile() or {}
+        else:
+            profile = self.db.get_active_control_profile() or {}
+        configured_host = str(profile.get("host") or "").strip()
+        if not configured_host:
+            profile.update({
+                "profile_name": profile.get("profile_name") or "Online Demo Cloudflare",
+                "host": DEFAULT_CONTROL_SERVICE_HOST,
+                "port": DEFAULT_CONTROL_SERVICE_PORT,
+                "api_key": profile.get("api_key") or DEFAULT_CONTROL_SERVICE_API_KEY,
+            })
+        elif "trycloudflare.com" in configured_host and configured_host != DEFAULT_CONTROL_SERVICE_HOST:
+            profile["host"] = DEFAULT_CONTROL_SERVICE_HOST
+            profile["port"] = DEFAULT_CONTROL_SERVICE_PORT
+            if not profile.get("api_key"):
+                profile["api_key"] = DEFAULT_CONTROL_SERVICE_API_KEY
+        return profile
 
     def control_client(self, timeout=2.0):
         profile = self.current_control_profile()
@@ -5642,21 +5662,42 @@ class DashboardWindow(QWidget):
         except Exception:
             self.show_error("Invalid Port", "ESP32 TCP port must be a number from 1 to 65535.")
             return
+        tunnel_key = ""
+        if port_num == 443:
+            profile = self.current_control_profile()
+            tunnel_key = str(profile.get("api_key") or "").strip()
+            if not tunnel_key:
+                self.show_error(
+                    "Missing online gateway key",
+                    "Port 443 uses the protected Cloudflare WebSocket tunnel. Select a Control Service profile with its API key, then try again.",
+                )
+                return
+            for prefix in ("https://", "http://"):
+                if pi_host.lower().startswith(prefix):
+                    pi_host = pi_host[len(prefix):]
+                    break
+            pi_host = pi_host.rstrip("/")
+            if not pi_host:
+                self.show_error("Missing online gateway host", "Enter the Cloudflare hostname without https://.")
+                return
         command = (
             f"WWSET ssid={self._serial_value(ssid)} "
             f"pass={self._serial_value(password)} "
             f"pi={self._serial_value(pi_host)} "
             f"port={port_num}\n"
         )
+        if tunnel_key:
+            command = command.rstrip("\n") + f" key={self._serial_value(tunnel_key)}\n"
         busy = self.begin_button_busy(getattr(self, "btn_apply_esp32_wifi", None), "Saving...")
         self.set_esp32_provisioning_busy(True)
-        self.set_esp32_wifi_status(f"Saving WiFi '{ssid}' to ESP32 and waiting for acknowledgement...", "pending")
+        transport_label = "Cloudflare online tunnel" if port_num == 443 else "facility LAN"
+        self.set_esp32_wifi_status(f"Saving WiFi '{ssid}' for the {transport_label} and waiting for acknowledgement...", "pending")
         try:
             lines = self._esp32_serial_transaction(command, ("WWOK", "WWERR"), timeout_s=16, ready_timeout_s=12)
             ok = any(line.startswith("WWOK") for line in lines)
             detail = " | ".join(lines[-4:]) if lines else "No response from ESP32."
             if ok:
-                self.set_esp32_wifi_status(f"WiFi saved to ESP32. Reconnecting to {ssid} and Pi {pi_host}:{port_num}.", "ok")
+                self.set_esp32_wifi_status(f"WiFi saved to ESP32. Reconnecting to {ssid} and {transport_label} {pi_host}:{port_num}.", "ok")
                 self.db.log_it_audit(self.current_user.get("username"), "ESP32 WiFi Provision", ssid, "Success", f"Pi host {pi_host}:{port_num}")
                 self.show_info("ESP32 WiFi", "WiFi settings saved to the ESP32. It will reconnect using the new network without needing a restart.")
             else:

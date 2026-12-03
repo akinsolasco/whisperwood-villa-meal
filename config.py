@@ -10,12 +10,12 @@ else:
 ASSETS_DIR = BASE_DIR / "assets"
 
 APP_NAME = "Enhanced Living Whisperwood Online Demo"
-APP_VERSION = "0.1.3"
+APP_VERSION = "0.1.4"
 APP_CHANNEL = "online-demo"
 RELEASE_TAG_PREFIX = "online-v"
-LATEST_ESP32_FIRMWARE_VERSION = "fw28"
+LATEST_ESP32_FIRMWARE_VERSION = "fw29"
 DEFAULT_PI_BASE_URL = "http://localhost:8080"
-DEFAULT_CONTROL_SERVICE_HOST = "https://money-confidence-export-famous.trycloudflare.com"
+DEFAULT_CONTROL_SERVICE_HOST = "https://continental-full-travelling-local.trycloudflare.com"
 DEFAULT_CONTROL_SERVICE_PORT = 443
 DEFAULT_CONTROL_SERVICE_API_KEY = "43f116facc11ab5d12d572d90d7514193f4628374a7cd9d331aba9af54e31c79"
 # The online demo is intentionally updated from its GitHub release channel. The

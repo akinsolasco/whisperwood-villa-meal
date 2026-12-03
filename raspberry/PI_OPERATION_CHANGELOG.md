@@ -1,5 +1,12 @@
 # Raspberry Pi Operation Changes
 
+## Cloudflare online ESP32 transport
+
+- Online demo firmware `fw29` can use port `443` for a protected WebSocket tunnel while keeping the normal facility TCP connection on port `5000` unchanged.
+- The Control Service exposes `/operation/device-tunnel` for the demo tunnel only and bridges the WebSocket to the local Operation Manager TCP session.
+- IT Admin USB provisioning supplies the selected Control Service API key automatically when port `443` is chosen; the key is stored on the ESP32 and is never printed in `WWCFG?` output.
+- The online demo Control Service is version `0.7.1`; Operation Manager and resident data are unchanged.
+
 ## Battery telemetry and alert policy
 
 - ESP32 firmware now reports MAX17048 battery data in the normal `STATUS` heartbeat:

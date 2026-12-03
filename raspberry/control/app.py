@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Form, Body, Request
+from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Form, Body, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -11,9 +11,9 @@ from email.message import EmailMessage
 from email.utils import format_datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
-import configparser, hashlib, os, json, platform, subprocess, shutil, psutil, requests, secrets, smtplib, string, tarfile, tempfile, time, threading
+import asyncio, configparser, hashlib, os, json, platform, subprocess, shutil, psutil, requests, secrets, smtplib, string, tarfile, tempfile, time, threading
 
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.7.1"
 LOCAL_TIMEZONE_NAME = os.getenv("WHISPERWOOD_TIMEZONE", "America/Halifax")
 LOCAL_TIMEZONE_LABEL = os.getenv("WHISPERWOOD_TIMEZONE_LABEL", "Atlantic Time")
 
@@ -2994,6 +2994,65 @@ def tailscale_status(x_whisperwood_key: str | None = Header(default=None)):
         "status": "connected" if ts_ip else "not available",
         "raw": status_text,
     }
+
+@app.websocket("/operation/device-tunnel")
+async def operation_device_tunnel(websocket: WebSocket):
+    """Bridge one ESP32 WebSocket to the local operation TCP session.
+
+    The normal facility path remains raw TCP on port 5000. This endpoint is
+    only for the online demo, where Cloudflare carries WebSocket traffic over
+    HTTPS without exposing the operation TCP port to the internet.
+    """
+    device_id = str(websocket.query_params.get("device_id") or "").strip()
+    query_key = str(websocket.query_params.get("key") or "")
+    if not device_id or not CONTROL_API_KEY or query_key != CONTROL_API_KEY:
+        await websocket.close(code=1008, reason="Unauthorized")
+        return
+
+    await websocket.accept()
+    reader = None
+    writer = None
+    try:
+        reader, writer = await asyncio.open_connection("127.0.0.1", 5000)
+
+        async def websocket_to_tcp():
+            while True:
+                message = await websocket.receive()
+                if message.get("type") == "websocket.disconnect":
+                    return
+                payload = message.get("bytes")
+                if payload is None:
+                    text_payload = message.get("text")
+                    if text_payload is None:
+                        continue
+                    payload = text_payload.encode("utf-8")
+                writer.write(payload)
+                await writer.drain()
+
+        async def tcp_to_websocket():
+            while True:
+                payload = await reader.read(4096)
+                if not payload:
+                    return
+                await websocket.send_bytes(payload)
+
+        await asyncio.gather(websocket_to_tcp(), tcp_to_websocket())
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:
+        print(f"[CLOUD] device tunnel closed id={device_id}: {exc}", flush=True)
+    finally:
+        if writer is not None:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
+        try:
+            await websocket.close()
+        except Exception:
+            pass
+
 
 @app.get("/operation/status")
 def operation_status(x_whisperwood_key: str | None = Header(default=None)):
