@@ -2,12 +2,17 @@
 setlocal
 
 set "APP_DIR=%~dp0"
-set "APP_EXE=WhisperwoodVilla.exe"
-set "APP_CHANNEL=main"
+set "APP_EXE=WhisperwoodOnlineDemo.exe"
+set "APP_CHANNEL=online-demo"
 
 if exist "%APP_DIR%WhisperwoodVillaDemo.exe" (
     set "APP_EXE=WhisperwoodVillaDemo.exe"
     set "APP_CHANNEL=demo"
+)
+
+if exist "%APP_DIR%WhisperwoodVilla.exe" (
+    set "APP_EXE=WhisperwoodVilla.exe"
+    set "APP_CHANNEL=main"
 )
 
 set "WW_POST_UPDATE_TARGET=%APP_DIR%%APP_EXE%"

@@ -9,23 +9,25 @@ else:
 
 ASSETS_DIR = BASE_DIR / "assets"
 
-APP_NAME = "Enhanced Living Whisperwood"
-APP_VERSION = "2.1.23"
-APP_CHANNEL = "main"
-RELEASE_TAG_PREFIX = "v"
+APP_NAME = "Enhanced Living Whisperwood Online Demo"
+APP_VERSION = "0.1.0"
+APP_CHANNEL = "online-demo"
+RELEASE_TAG_PREFIX = "online-v"
 LATEST_ESP32_FIRMWARE_VERSION = "fw31"
 DEFAULT_PI_BASE_URL = "http://localhost:8080"
-DEFAULT_CONTROL_SERVICE_HOST = "172.20.0.240"
-DEFAULT_CONTROL_SERVICE_PORT = 7000
-DEFAULT_CONTROL_SERVICE_API_KEY = "c6149ae5af0ace91b7fd0fbcfa064b9682dc0ff737ba972eb0aa6baab74c039c"
-DEFAULT_DOWNLOAD_SITE_PORT = 8090
+DEFAULT_CONTROL_SERVICE_HOST = "https://money-confidence-export-famous.trycloudflare.com"
+DEFAULT_CONTROL_SERVICE_PORT = 443
+DEFAULT_CONTROL_SERVICE_API_KEY = "43f116facc11ab5d12d572d90d7514193f4628374a7cd9d331aba9af54e31c79"
+# The online demo is intentionally updated from its GitHub release channel. The
+# LAN download site is not reachable from an arbitrary internet connection.
+DEFAULT_DOWNLOAD_SITE_PORT = 0
 DEFAULT_DOWNLOAD_SITE_SLUG = "download"
 
 GITHUB_OWNER = "akinsolasco"
 GITHUB_REPO = "whisperwood-villa-meal"
-INSTALLER_NAME = "WhisperwoodVillaSetup.exe"
+INSTALLER_NAME = "WhisperwoodOnlineDemoSetup.exe"
 
-APP_DATA_DIR = Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "WhisperwoodVilla"
+APP_DATA_DIR = Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "WhisperwoodVillaOnlineDemo"
 UPDATE_DOWNLOAD_DIR = APP_DATA_DIR / "updates"
 
 DATABASE_MODE = "sqlite"

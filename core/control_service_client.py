@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 import os
 from typing import Any, Dict, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit, urlunsplit
 
 import requests
 
@@ -85,11 +85,32 @@ class ControlServiceProfile:
 
     @property
     def base_url(self) -> str:
-        try:
-            port = int(self.port)
-        except (TypeError, ValueError):
-            port = 7000
-        return f"http://{self.host.strip()}:{port}"
+        return build_control_service_url(self.host, self.port)
+
+
+def build_control_service_url(host: str, port: int = 7000) -> str:
+    """Build a control-service URL for LAN hosts and HTTPS tunnel URLs."""
+    raw = str(host or "").strip().rstrip("/")
+    if not raw:
+        return ""
+    if "://" not in raw:
+        raw = f"http://{raw}"
+    parsed = urlsplit(raw)
+    scheme = (parsed.scheme or "http").lower()
+    hostname = parsed.hostname or ""
+    if not hostname:
+        return raw
+    try:
+        configured_port = int(port or (443 if scheme == "https" else 7000))
+    except (TypeError, ValueError):
+        configured_port = 443 if scheme == "https" else 7000
+    default_port = 443 if scheme == "https" else 80
+    netloc = hostname
+    if ":" in hostname and not hostname.startswith("["):
+        netloc = f"[{hostname}]"
+    if configured_port and configured_port != default_port:
+        netloc = f"{netloc}:{configured_port}"
+    return urlunsplit((scheme, netloc, parsed.path.rstrip("/"), "", ""))
 
 
 class ControlServiceClient:
@@ -105,7 +126,7 @@ class ControlServiceClient:
 
     @property
     def base_url(self) -> str:
-        return f"http://{self.host}:{self.port}"
+        return build_control_service_url(self.host, self.port)
 
     def configured(self) -> bool:
         return bool(self.host and self.port)

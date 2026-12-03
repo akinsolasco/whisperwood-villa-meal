@@ -21,6 +21,7 @@ from config import (
     UPDATE_DOWNLOAD_DIR,
 )
 from core.time_utils import format_local_now, format_readable_datetime
+from core.control_service_client import build_control_service_url
 
 
 class UpdaterService:
@@ -168,9 +169,11 @@ class UpdaterService:
         return out
 
     def local_download_site_result(self) -> Optional[Dict]:
+        if not DEFAULT_DOWNLOAD_SITE_PORT:
+            return None
         slug = str(DEFAULT_DOWNLOAD_SITE_SLUG or "download").strip("/")
         for host in self.configured_pi_hosts():
-            base_url = f"http://{host}:{int(DEFAULT_DOWNLOAD_SITE_PORT)}/{slug}"
+            base_url = f"{build_control_service_url(host, DEFAULT_DOWNLOAD_SITE_PORT)}/{slug}"
             try:
                 response = self.session.get(f"{base_url}/latest.json", timeout=3)
                 response.raise_for_status()

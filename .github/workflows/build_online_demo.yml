@@ -1,0 +1,55 @@
+name: Build Whisperwood Online Demo
+
+on:
+  push:
+    branches: ["codex/whisperwood-online-demo"]
+    tags:
+      - "online-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller pillow
+
+      - name: Build application
+        run: |
+          pyinstaller --noconfirm --windowed --onedir --name WhisperwoodOnlineDemo --icon assets/enhanced_living_whisperwood_icon.ico --add-data "assets;assets" --hidden-import serial --hidden-import serial.tools.list_ports main.py
+
+      - name: Install Inno Setup
+        shell: powershell
+        run: choco install innosetup -y
+
+      - name: Build installer
+        shell: powershell
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss'
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WhisperwoodOnlineDemo-installer
+          path: dist_installer/WhisperwoodOnlineDemoSetup.exe
+
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/online-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist_installer/WhisperwoodOnlineDemoSetup.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

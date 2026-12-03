@@ -29,7 +29,7 @@ from config import (
 )
 from auth.auth_service import AuthService
 from core.app_settings import APP_MODE_DEMO, APP_MODE_SERVER, AppSettingsStore
-from core.control_service_client import ControlServiceClient, friendly_error_message
+from core.control_service_client import ControlServiceClient, build_control_service_url, friendly_error_message
 from core.db_service import DatabaseService, generate_resident_uid
 from core.gateway_client import GatewayClient
 from core.models import HighlightRule, auto_fg_for_bg, PALETTE, SECTIONS
@@ -2036,7 +2036,7 @@ class DashboardWindow(QWidget):
         host_label.setStyleSheet(self.label_style())
         self.control_host = QLineEdit(profile_panel)
         self.control_host.setGeometry(250, 138, 240, 42)
-        self.control_host.setPlaceholderText("whisperwood-pi.local or LAN/Tailscale IP")
+        self.control_host.setPlaceholderText("https://Cloudflare-hostname or LAN/Tailscale IP")
         self.control_host.setStyleSheet(self.input_style())
         self.control_host.textChanged.connect(lambda _text: self.update_control_url_preview())
 
@@ -4732,7 +4732,7 @@ class DashboardWindow(QWidget):
         host = self.control_host.text().strip() if hasattr(self, "control_host") else ""
         port = self.control_port.text().strip() if hasattr(self, "control_port") else "7000"
         if host and port:
-            url = f"http://{host}:{port}"
+            url = build_control_service_url(host, port)
         else:
             url = "Pending profile configuration"
         self.control_url_preview.setText(f"Control Service URL: {url}")
@@ -4750,7 +4750,7 @@ class DashboardWindow(QWidget):
         profile = profile or self.current_control_profile()
         host = profile.get("host") or ""
         port = profile.get("port") or 7000
-        url = f"http://{host}:{port}" if host else "Pending profile configuration"
+        url = build_control_service_url(host, port) if host else "Pending profile configuration"
         self.control_network_labels["profile"].setText(profile.get("profile_name") or "No profile")
         self.control_network_labels["host"].setText(host or "Not configured")
         self.control_network_labels["port"].setText(str(port))

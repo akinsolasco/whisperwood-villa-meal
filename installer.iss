@@ -1,12 +1,12 @@
 [Setup]
-AppId={{A4C5B8D4-7E5E-4E41-9D1B-1D3F5C1A9A11}
-AppName=Enhanced Living Whisperwood
-AppVersion=2.1.22
-AppPublisher=Enhanced Living Whisperwood
-DefaultDirName={localappdata}\Programs\Enhanced Living Whisperwood
-DefaultGroupName=Enhanced Living Whisperwood
+AppId={{D7A5A2E0-4A6A-4B4E-9B1C-4CB40564CFB0}
+AppName=Enhanced Living Whisperwood Online Demo
+AppVersion=0.1.0
+AppPublisher=Enhanced Living
+DefaultDirName={localappdata}\Programs\Enhanced Living Whisperwood Online Demo
+DefaultGroupName=Enhanced Living Whisperwood Online Demo
 OutputDir=dist_installer
-OutputBaseFilename=WhisperwoodVillaSetup
+OutputBaseFilename=WhisperwoodOnlineDemoSetup
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
@@ -14,28 +14,27 @@ PrivilegesRequired=lowest
 UsePreviousAppDir=no
 ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=assets\enhanced_living_whisperwood_icon.ico
-UninstallDisplayIcon={app}\WhisperwoodVilla.exe
+UninstallDisplayIcon={app}\WhisperwoodOnlineDemo.exe
 
 [Files]
-Source: "dist\WhisperwoodVilla\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "dist\WhisperwoodOnlineDemo\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "scripts\post_update_launcher.bat"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
-Type: files; Name: "{autodesktop}\Whisperwood Villa.lnk"
-Type: files; Name: "{userdesktop}\Whisperwood Villa.lnk"
-Type: files; Name: "{userdesktop}\Enhanced Living Whisperwood.lnk"
-Type: filesandordirs; Name: "{userprograms}\Whisperwood Villa"
+Type: files; Name: "{autodesktop}\Whisperwood Online Demo.lnk"
+Type: files; Name: "{userdesktop}\Whisperwood Online Demo.lnk"
+Type: filesandordirs; Name: "{userprograms}\Enhanced Living Whisperwood Online Demo"
 
 [Icons]
-Name: "{group}\Enhanced Living Whisperwood"; Filename: "{app}\WhisperwoodVilla.exe"; IconFilename: "{app}\WhisperwoodVilla.exe"
-Name: "{userdesktop}\Enhanced Living Whisperwood"; Filename: "{app}\WhisperwoodVilla.exe"; Tasks: desktopicon
+Name: "{group}\Enhanced Living Whisperwood Online Demo"; Filename: "{app}\WhisperwoodOnlineDemo.exe"; IconFilename: "{app}\WhisperwoodOnlineDemo.exe"
+Name: "{userdesktop}\Enhanced Living Whisperwood Online Demo"; Filename: "{app}\WhisperwoodOnlineDemo.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Run]
 Filename: "{app}\post_update_launcher.bat"; Flags: runhidden nowait; Check: IsSilentInstall
-Filename: "{app}\WhisperwoodVilla.exe"; Description: "Launch Enhanced Living Whisperwood"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\WhisperwoodOnlineDemo.exe"; Description: "Launch Enhanced Living Whisperwood Online Demo"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function IsSilentInstall: Boolean;
