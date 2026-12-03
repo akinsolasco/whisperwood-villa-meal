@@ -14,7 +14,7 @@ $outputDir = Join-Path $root "_build\whisperwood_online_demo"
 Remove-Item -LiteralPath $distDir, $buildDir -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 
-& $python -m PyInstaller --noconfirm --clean --onedir `
+& $python -m PyInstaller --noconfirm --clean --windowed --onedir `
     --name WhisperwoodOnlineDemo `
     --icon (Join-Path $root "assets\enhanced_living_whisperwood_icon.ico") `
     --add-data "$(Join-Path $root 'assets');assets" `
