@@ -1,7 +1,7 @@
 [Setup]
 AppId={{D7A5A2E0-4A6A-4B4E-9B1C-4CB40564CFB0}
 AppName=Enhanced Living Whisperwood Online Demo
-AppVersion=0.1.0
+AppVersion=0.1.1
 AppPublisher=Enhanced Living
 DefaultDirName={localappdata}\Programs\Enhanced Living Whisperwood Online Demo
 DefaultGroupName=Enhanced Living Whisperwood Online Demo
