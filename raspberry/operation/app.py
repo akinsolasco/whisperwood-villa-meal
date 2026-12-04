@@ -323,6 +323,28 @@ def pop_ack_result(st: ConnState, kind: str, seq: int, timed_out: bool = False) 
     return {"ok": False, "timeout": timed_out, "line": "", "values": {}, "time": utc_now()}
 
 
+def clear_pending_transaction(st: ConnState, kind: str, seq: int) -> None:
+    """Clear an in-flight transaction on both the original and replacement socket."""
+    attr_by_kind = {
+        "text": "pending_seq",
+        "image": "pending_img_seq",
+        "lcd": "pending_lcd_seq",
+        "ota": "pending_ota_seq",
+    }
+    attr = attr_by_kind.get(kind)
+    if not attr:
+        return
+    with LOCK:
+        states = [st]
+        if st.device_id:
+            current = DEVICES.get(st.device_id)
+            if current is not None and current is not st:
+                states.append(current)
+        for state in states:
+            if getattr(state, attr, None) == seq:
+                setattr(state, attr, None)
+
+
 def can_soft_accept_text_ack_timeout(st: ConnState) -> bool:
     # Text reaches the ESP32 before the ACK wait starts. Some firmware builds
     # render correctly but miss/delay the final ACK while the e-paper is busy,
@@ -331,7 +353,10 @@ def can_soft_accept_text_ack_timeout(st: ConnState) -> bool:
 
 
 def send_all(st: ConnState, data: bytes, timeout: float = 20.0) -> None:
-    with st.send_lock:
+    acquired = st.send_lock.acquire(timeout=max(0.1, float(timeout)))
+    if not acquired:
+        raise TimeoutError("device send lock was held too long")
+    try:
         st.sock.settimeout(timeout)
         total = 0
         while total < len(data):
@@ -339,7 +364,9 @@ def send_all(st: ConnState, data: bytes, timeout: float = 20.0) -> None:
             if sent <= 0:
                 raise ConnectionError("socket send returned 0")
             total += sent
+    finally:
         st.sock.settimeout(1.0)
+        st.send_lock.release()
 
 
 def send_line(st: ConnState, line: str, timeout: float = 8.0) -> None:
@@ -351,8 +378,14 @@ def send_line(st: ConnState, line: str, timeout: float = 8.0) -> None:
 def send_image_frame(st: ConnState, header: str, rgb565: bytes) -> None:
     if not header.endswith("\n"):
         header += "\n"
-    with st.send_lock:
-        st.sock.settimeout(25.0)
+    # The online demo carries this stream through a WebSocket tunnel. Allow
+    # enough time for the tunnel to drain the complete frame before the
+    # heartbeat thread considers the device stale.
+    acquired = st.send_lock.acquire(timeout=90.0)
+    if not acquired:
+        raise TimeoutError("device image send lock was held too long")
+    try:
+        st.sock.settimeout(90.0)
         for chunk in (header.encode("utf-8"), rgb565):
             total = 0
             while total < len(chunk):
@@ -360,7 +393,10 @@ def send_image_frame(st: ConnState, header: str, rgb565: bytes) -> None:
                 if sent <= 0:
                     raise ConnectionError("socket send returned 0")
                 total += sent
+        print(f"[{wall_time()}] TXIMG complete: {len(rgb565)} bytes", flush=True)
+    finally:
         st.sock.settimeout(1.0)
+        st.send_lock.release()
 
 
 def close_conn(st: ConnState, reason: str = "") -> None:
@@ -612,6 +648,21 @@ def heartbeat_loop() -> None:
             states = list(DEVICES.values())
         for st in states:
             if st.closed:
+                continue
+            pending = any(
+                value is not None
+                for value in (
+                    st.pending_seq,
+                    st.pending_img_seq,
+                    st.pending_lcd_seq,
+                    st.pending_ota_seq,
+                )
+            )
+            if pending:
+                # Do not close or write PING into a raw display/OTA stream.
+                # The request's ACK wait owns this socket until the transfer
+                # completes or times out.
+                st.last_seen = time.time()
                 continue
             if time.time() - st.last_seen > ONLINE_TIMEOUT_S:
                 close_conn(st, "heartbeat timeout")
@@ -982,18 +1033,16 @@ def send_text_to_device(body: Dict[str, Any]) -> Dict[str, Any]:
     event = create_ack(st, "text", seq)
     try:
         st.pending_seq = seq
-        send_line(st, line, timeout=8.0)
         print(f"[{wall_time()}] TX -> {dev_id}: {line}", flush=True)
+        send_line(st, line, timeout=8.0)
     except Exception as exc:
-        st.pending_seq = None
+        clear_pending_transaction(st, "text", seq)
         close_conn(st, f"send text failed {exc}")
         raise HTTPException(status_code=500, detail=f"send failed: {exc}") from exc
 
     acked = event.wait(ACK_TIMEOUT_S)
     result = pop_ack_result(st, "text", seq, timed_out=not acked)
-    with LOCK:
-        if st.pending_seq == seq:
-            st.pending_seq = None
+    clear_pending_transaction(st, "text", seq)
     if not result.get("ok"):
         if result.get("timeout") and can_soft_accept_text_ack_timeout(st):
             return {
@@ -1026,18 +1075,16 @@ def send_rgb565_to_device(device_id: str, rgb565: bytes, cache_after_ack: bool =
     event = create_ack(st, "image", seq)
     try:
         st.pending_img_seq = seq
-        send_image_frame(st, header, rgb565)
         print(f"[{wall_time()}] TXIMG -> {device_id}: {header}", flush=True)
+        send_image_frame(st, header, rgb565)
     except Exception as exc:
-        st.pending_img_seq = None
+        clear_pending_transaction(st, "image", seq)
         close_conn(st, f"send image failed {exc}")
         raise HTTPException(status_code=500, detail=f"send image failed: {exc}") from exc
 
     acked = event.wait(ACK_TIMEOUT_S)
     result = pop_ack_result(st, "image", seq, timed_out=not acked)
-    with LOCK:
-        if st.pending_img_seq == seq:
-            st.pending_img_seq = None
+    clear_pending_transaction(st, "image", seq)
     if not result.get("ok"):
         raise HTTPException(status_code=504 if result.get("timeout") else 502, detail=result)
     if cache_after_ack:
@@ -1139,17 +1186,15 @@ def send_lcd_to_device(device_id: str, command: str) -> Dict[str, Any]:
     event = create_ack(st, "lcd", seq)
     try:
         st.pending_lcd_seq = seq
-        send_line(st, line, timeout=8.0)
         print(f"[{wall_time()}] TXLCD -> {device_id}: {line}", flush=True)
+        send_line(st, line, timeout=8.0)
     except Exception as exc:
-        st.pending_lcd_seq = None
+        clear_pending_transaction(st, "lcd", seq)
         close_conn(st, f"lcd send failed {exc}")
         raise HTTPException(status_code=500, detail=f"lcd send failed: {exc}") from exc
     acked = event.wait(ACK_TIMEOUT_S)
     result = pop_ack_result(st, "lcd", seq, timed_out=not acked)
-    with LOCK:
-        if st.pending_lcd_seq == seq:
-            st.pending_lcd_seq = None
+    clear_pending_transaction(st, "lcd", seq)
     if not result.get("ok"):
         raise HTTPException(status_code=504 if result.get("timeout") else 502, detail=result)
     return {"ok": True, "seq": seq, "ack": result, "line": line}
@@ -1174,7 +1219,10 @@ def send_lcd_to_target(device_id: str, command: str) -> Dict[str, Any]:
 def send_firmware_frame(st: ConnState, header: str, firmware: bytes) -> None:
     if not header.endswith("\n"):
         header += "\n"
-    with st.send_lock:
+    acquired = st.send_lock.acquire(timeout=120.0)
+    if not acquired:
+        raise TimeoutError("device firmware send lock was held too long")
+    try:
         st.sock.settimeout(120.0)
         for chunk in (header.encode("utf-8"), firmware):
             total = 0
@@ -1183,7 +1231,9 @@ def send_firmware_frame(st: ConnState, header: str, firmware: bytes) -> None:
                 if sent <= 0:
                     raise ConnectionError("socket send returned 0")
                 total += sent
+    finally:
         st.sock.settimeout(1.0)
+        st.send_lock.release()
 
 
 def send_firmware_to_device(device_id: str, firmware: bytes, version: str = "", filename: str = "") -> Dict[str, Any]:
@@ -1210,18 +1260,16 @@ def send_firmware_to_device(device_id: str, firmware: bytes, version: str = "", 
     event = create_ack(st, "ota", seq)
     try:
         st.pending_ota_seq = seq
-        send_firmware_frame(st, header, firmware)
         print(f"[{wall_time()}] TXOTA -> {device_id}: seq={seq} size={len(firmware)} version={version}", flush=True)
+        send_firmware_frame(st, header, firmware)
     except Exception as exc:
-        st.pending_ota_seq = None
+        clear_pending_transaction(st, "ota", seq)
         close_conn(st, f"OTA send failed {exc}")
         raise HTTPException(status_code=500, detail=f"OTA send failed: {exc}") from exc
 
     acked = event.wait(FIRMWARE_ACK_TIMEOUT_S)
     result = pop_ack_result(st, "ota", seq, timed_out=not acked)
-    with LOCK:
-        if st.pending_ota_seq == seq:
-            st.pending_ota_seq = None
+    clear_pending_transaction(st, "ota", seq)
     if not result.get("ok"):
         raise HTTPException(status_code=504 if result.get("timeout") else 502, detail=result)
     return {

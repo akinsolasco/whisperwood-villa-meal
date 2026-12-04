@@ -33,6 +33,12 @@ def friendly_error_message(
         return "Username or password was not accepted. Check the details or ask IT/Admin for a temporary password."
     if status_code in {401, 403}:
         return "This workstation is not authorized to use the Raspberry Pi Control Service. Ask IT to verify the Control API key."
+    if endpoint.startswith("/operation/") and any(marker in lowered for marker in (
+        "device not connected",
+        "device is not connected",
+        "display not connected",
+    )):
+        return "The smart label is reconnecting to the Raspberry Pi after its last display refresh. Wait for Online status, then try again."
     if status_code == 404:
         return "The Raspberry Pi server is reachable, but this feature is not available on the server yet. Ask IT to update the Pi backend."
     if "e-paper is updating" in lowered or "epaper is updating" in lowered or "epaper_busy" in lowered:

@@ -3031,12 +3031,26 @@ async def operation_device_tunnel(websocket: WebSocket):
 
         async def tcp_to_websocket():
             while True:
-                payload = await reader.read(4096)
+                # Keep binary display frames small and paced. The ESP32 drains
+                # its receive ring from the main loop, while a fast TCP read
+                # can otherwise queue several WebSocket frames in one loop
+                # pass and overflow that ring before the LCD image is read.
+                payload = await reader.read(1024)
                 if not payload:
                     return
                 await websocket.send_bytes(payload)
+                await asyncio.sleep(0.003)
 
-        await asyncio.gather(websocket_to_tcp(), tcp_to_websocket())
+        tasks = {
+            asyncio.create_task(websocket_to_tcp()),
+            asyncio.create_task(tcp_to_websocket()),
+        }
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        for task in done:
+            task.result()
     except WebSocketDisconnect:
         pass
     except Exception as exc:
@@ -3086,7 +3100,16 @@ async def operation_send_image(id: str = Form(default=""), image: UploadFile = F
     require_key(x_whisperwood_key)
     raw = await image.read()
     files = {"image": (image.filename or "resident_photo", raw, image.content_type or "application/octet-stream")}
-    return operation_request("POST", "/send_image", files=files, data={"id": id}, timeout=100)
+    # requests is blocking; keep it off the control service event loop so the
+    # same loop can continue forwarding the binary image WebSocket stream.
+    return await asyncio.to_thread(
+        operation_request,
+        "POST",
+        "/send_image",
+        files=files,
+        data={"id": id},
+        timeout=100,
+    )
 
 @app.post("/operation/lcd")
 def operation_lcd(payload: Optional[dict] = Body(default=None), x_whisperwood_key: str | None = Header(default=None)):

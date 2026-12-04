@@ -480,17 +480,30 @@ class DashboardWindow(QWidget):
             combo.blockSignals(False)
 
     def load_initial_online_data(self):
-        """Show the dashboard first, then perform one consolidated refresh."""
+        """Paint a visible loading state before the first network refresh."""
         if self._initial_data_loaded:
             return
         self._initial_data_loaded = True
+        self.show_dashboard_loading("Loading resident information")
+        # Let Qt paint the dashboard and loading state before any synchronous
+        # compatibility calls touch the network. Shared dropdowns are deferred
+        # so they cannot delay the resident/device list on first launch.
+        QApplication.processEvents()
+        QTimer.singleShot(80, self.run_initial_online_refresh)
+        QTimer.singleShot(1500, self.refresh_shared_dropdown_options_after_first_paint)
+
+    def run_initial_online_refresh(self):
+        try:
+            self.refresh_all()
+        finally:
+            self.hide_dashboard_loading()
+
+    def refresh_shared_dropdown_options_after_first_paint(self):
         try:
             self.refresh_shared_dropdown_options()
         except Exception:
-            # The local/default options remain usable when the server is slow
-            # or temporarily unavailable.
+            # Local defaults remain available if the server is still slow.
             pass
-        self.refresh_all()
 
     def save_local_dropdown_options(self):
         path = self.dropdown_options_file()
@@ -937,10 +950,70 @@ class DashboardWindow(QWidget):
         self.set_active_menu(self.btn_menu_overview)
         self.build_sidebar_it_control_menu()
         self.strip_text_only_label_frames()
+        self.build_dashboard_loading_overlay()
         self.min_btn.setText("-")
         self.max_btn.setText("[]")
         self.close_btn.setText("X")
         self.position_window_controls()
+
+    def build_dashboard_loading_overlay(self):
+        """Create the first-load state without changing the dashboard layout."""
+        self.dashboard_loading_overlay = QFrame(self.container)
+        self.dashboard_loading_overlay.setObjectName("dashboardLoadingOverlay")
+        self.dashboard_loading_overlay.setStyleSheet(
+            "QFrame#dashboardLoadingOverlay { background-color: rgba(243, 247, 251, 238); border: none; }"
+        )
+
+        panel = QFrame(self.dashboard_loading_overlay)
+        panel.setObjectName("dashboardLoadingPanel")
+        panel.setGeometry(0, 0, 420, 132)
+        panel.setStyleSheet(
+            "QFrame#dashboardLoadingPanel { background-color: #ffffff; border: 1px solid #d8e1ea; border-radius: 12px; }"
+        )
+
+        self.dashboard_loading_title = QLabel("Connecting to the Raspberry Pi", panel)
+        self.dashboard_loading_title.setGeometry(24, 22, 372, 28)
+        self.dashboard_loading_title.setStyleSheet("font-size: 17px; font-weight: 800; color: #0f172a;")
+        self.dashboard_loading_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.dashboard_loading_detail = QLabel("Loading resident information", panel)
+        self.dashboard_loading_detail.setGeometry(24, 58, 372, 22)
+        self.dashboard_loading_detail.setStyleSheet("font-size: 13px; color: #475569;")
+        self.dashboard_loading_detail.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.dashboard_loading_progress = QLabel("Please wait", panel)
+        self.dashboard_loading_progress.setGeometry(24, 91, 372, 20)
+        self.dashboard_loading_progress.setStyleSheet("font-size: 12px; color: #0f766e; font-weight: 700;")
+        self.dashboard_loading_progress.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.dashboard_loading_dots = 0
+        self.dashboard_loading_timer = QTimer(self)
+        self.dashboard_loading_timer.setInterval(350)
+        self.dashboard_loading_timer.timeout.connect(self.advance_dashboard_loading)
+        self.dashboard_loading_overlay.hide()
+
+    def advance_dashboard_loading(self):
+        if not hasattr(self, "dashboard_loading_progress"):
+            return
+        self.dashboard_loading_dots = (self.dashboard_loading_dots + 1) % 4
+        self.dashboard_loading_progress.setText("Please wait" + "." * self.dashboard_loading_dots)
+
+    def show_dashboard_loading(self, detail="Loading resident information"):
+        if not hasattr(self, "dashboard_loading_overlay"):
+            return
+        self.dashboard_loading_detail.setText(detail)
+        self.dashboard_loading_dots = 0
+        self.dashboard_loading_progress.setText("Please wait")
+        self.dashboard_loading_overlay.setGeometry(self.container.rect())
+        self.dashboard_loading_overlay.raise_()
+        self.dashboard_loading_overlay.show()
+        self.dashboard_loading_timer.start()
+
+    def hide_dashboard_loading(self):
+        if not hasattr(self, "dashboard_loading_overlay"):
+            return
+        self.dashboard_loading_timer.stop()
+        self.dashboard_loading_overlay.hide()
 
     def toggle_max_restore(self):
         if self.is_custom_maximized:
@@ -998,6 +1071,9 @@ class DashboardWindow(QWidget):
         pages_width = min(self.page_base_width, available_width)
         pages_x = 280 + max(0, (available_width - pages_width) // 2)
         self.pages.setGeometry(pages_x, 95, pages_width, max(500, self.container.height() - 115))
+        if hasattr(self, "dashboard_loading_overlay"):
+            self.dashboard_loading_overlay.setGeometry(self.container.rect())
+            self.dashboard_loading_overlay.raise_()
 
     def apply_sidebar_icons(self):
         icon_map = {
@@ -3290,7 +3366,7 @@ class DashboardWindow(QWidget):
             profile = self.db.get_active_control_profile()
             host = profile.get("host") or ""
             port = profile.get("port") or 7000
-            return f"http://{host}:{port}".rstrip("/")
+            return build_control_service_url(host, port)
         return self.base_url_edit.text().strip().rstrip("/")
 
     def selected_device_id(self):

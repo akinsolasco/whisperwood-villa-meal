@@ -52,6 +52,6 @@ jobs:
         with:
           files: |
             dist_installer/WhisperwoodOnlineDemoSetup.exe
-            firmware/ESP32S3overall-fw29-cloudflare/ESP32S3overall/ESP32S3overall-fw29.ino.bin
+            firmware/ESP32S3overall-fw31-cloudflare-e-paper/ESP32S3overall/ESP32S3overall-fw31.ino.bin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
