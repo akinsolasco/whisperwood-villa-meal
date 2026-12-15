@@ -67,6 +67,9 @@ class DashboardWindow(QWidget):
         self.latest_firmware_release: Dict[str, Any] = {}
         self.latest_firmware_checked_at = 0.0
         self.firmware_update_last_popup: Dict[str, float] = {}
+        self._refresh_in_progress = False
+        self._lcd_preview_cache_key = None
+        self._lcd_preview_cache = None
 
         self.drag_pos = None
         self.normal_geometry = None
@@ -106,6 +109,10 @@ class DashboardWindow(QWidget):
 
         self.build_ui()
         self.bind_events()
+        self.form_preview_timer = QTimer(self)
+        self.form_preview_timer.setSingleShot(True)
+        self.form_preview_timer.setInterval(80)
+        self.form_preview_timer.timeout.connect(self._run_debounced_form_updates)
         self.resident_display_finished.connect(self.on_resident_display_finished)
         self.fit_to_screen()
         self.apply_role_permissions()
@@ -113,11 +120,11 @@ class DashboardWindow(QWidget):
 
         self.timer = QTimer(self)
         self.timer.setInterval(3000)
-        self.timer.timeout.connect(self.refresh_all)
+        self.timer.timeout.connect(lambda: self.refresh_all(manual=False))
 
         self.control_status_timer = QTimer(self)
         self.control_status_timer.setInterval(5000)
-        self.control_status_timer.timeout.connect(self.refresh_control_connection_status)
+        self.control_status_timer.timeout.connect(lambda: self.refresh_control_connection_status(manual=False))
 
         self.new_resident()
         self.refresh_all()
@@ -3094,7 +3101,7 @@ class DashboardWindow(QWidget):
         self.min_btn.clicked.connect(self.showMinimized)
         self.max_btn.clicked.connect(self.toggle_max_restore)
 
-        self.btn_refresh_devices.clicked.connect(self.refresh_all)
+        self.btn_refresh_devices.clicked.connect(lambda _checked=False: self.refresh_all(manual=True))
         self.auto_refresh.stateChanged.connect(self.toggle_auto_refresh)
 
         self.btn_menu_overview.clicked.connect(lambda: self.switch_page(self.page_overview, self.btn_menu_overview))
@@ -3168,14 +3175,41 @@ class DashboardWindow(QWidget):
         self.btn_export_logs_pdf.clicked.connect(self.export_logs_pdf)
 
         for w in [self.txt_name, self.txt_room, self.txt_drinks]:
-            w.textChanged.connect(self.refresh_token_list)
-            w.textChanged.connect(lambda _text: self.update_preview())
+            w.textChanged.connect(self.schedule_form_preview_update)
         for combo in [self.txt_diet, self.txt_allergies, self.txt_schedule]:
-            combo.currentTextChanged.connect(lambda _text: self.refresh_token_list())
-            combo.currentTextChanged.connect(lambda _text: self.update_preview())
+            combo.currentTextChanged.connect(self.schedule_form_preview_update)
 
-        self.txt_note.textChanged.connect(self.refresh_token_list)
-        self.txt_note.textChanged.connect(self.update_preview)
+        self.txt_note.textChanged.connect(self.schedule_form_preview_update)
+
+    def schedule_form_preview_update(self, *_args):
+        """Coalesce rapid keystrokes into one local preview refresh."""
+        if hasattr(self, "form_preview_timer"):
+            self.form_preview_timer.start()
+        else:
+            self._run_debounced_form_updates()
+
+    def _run_debounced_form_updates(self):
+        self.refresh_token_list()
+        self.update_preview()
+
+    def resident_form_is_being_edited(self):
+        """Avoid blocking the editor with periodic synchronous refresh calls."""
+        focused = QApplication.focusWidget()
+        if focused is None:
+            return False
+        fields = (
+            getattr(self, "txt_name", None),
+            getattr(self, "txt_room", None),
+            getattr(self, "txt_diet", None),
+            getattr(self, "txt_allergies", None),
+            getattr(self, "txt_schedule", None),
+            getattr(self, "txt_note", None),
+            getattr(self, "txt_drinks", None),
+        )
+        return any(
+            field is not None and (focused is field or field.isAncestorOf(focused))
+            for field in fields
+        )
 
     # ---------------------------- page switching ----------------------------
 
@@ -3355,8 +3389,13 @@ class DashboardWindow(QWidget):
 
     def set_resident_photo_path(self, path):
         self.selected_image_path = path or None
+        self.invalidate_lcd_preview_cache()
         self.sync_resident_photo_labels()
         self.update_lcd_image_preview()
+
+    def invalidate_lcd_preview_cache(self):
+        self._lcd_preview_cache_key = None
+        self._lcd_preview_cache = None
 
     def collect_resident_payload(self):
         texture = self.field_text(self.txt_allergies)
@@ -3599,8 +3638,10 @@ class DashboardWindow(QWidget):
         self.refresh_dashboard_summary()
         self.apply_write_lock()
 
-    def refresh_control_connection_status(self):
+    def refresh_control_connection_status(self, manual=True):
         if not hasattr(self, "connection_badge"):
+            return
+        if not manual and self.resident_form_is_being_edited():
             return
         client = self.control_client(timeout=0.8)
         health = client.health()
@@ -3619,12 +3660,18 @@ class DashboardWindow(QWidget):
             self.control_dashboard_labels["refreshed"].setText(format_local_now())
         self.load_control_services()
 
-    def refresh_all(self):
+    def refresh_all(self, manual=True):
+        if self._refresh_in_progress:
+            return
+        if not manual and self.resident_form_is_being_edited():
+            return
+        self._refresh_in_progress = True
         busy = self.begin_button_busy(getattr(self, "btn_refresh_devices", None), "Refreshing...")
         try:
-            self.refresh_control_connection_status()
+            self.refresh_control_connection_status(manual=manual)
             self.refresh_devices()
         finally:
+            self._refresh_in_progress = False
             self.end_button_busy(busy)
 
     def apply_role_permissions(self):
@@ -3791,6 +3838,7 @@ class DashboardWindow(QWidget):
         self.cmb_alert.setCurrentIndex(0)
 
         self.selected_image_path = None
+        self.invalidate_lcd_preview_cache()
         self.sync_resident_photo_labels()
         self.selected_source_document = None
         self.source_doc_label.setText("No source document attached")
@@ -7446,25 +7494,48 @@ class DashboardWindow(QWidget):
     # ---------------------------- preview ----------------------------
 
     def update_lcd_image_preview(self):
-        if self.selected_image_path and os.path.isfile(self.selected_image_path):
-            pix = QPixmap(self.selected_image_path)
-
-            if not pix.isNull():
-                big_pix = pix.scaled(
-                    self.upd_lcd_image.size(),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation
+        image_path = self.selected_image_path
+        if image_path and os.path.isfile(image_path):
+            try:
+                stat = os.stat(image_path)
+                cache_key = (
+                    os.path.abspath(image_path),
+                    stat.st_mtime_ns,
+                    stat.st_size,
+                    self.upd_lcd_image.width(),
+                    self.upd_lcd_image.height(),
+                    self.lcd_image.width(),
+                    self.lcd_image.height(),
                 )
+            except OSError:
+                cache_key = None
+
+            if cache_key != self._lcd_preview_cache_key:
+                pix = QPixmap(image_path)
+                if pix.isNull():
+                    self._lcd_preview_cache = None
+                else:
+                    self._lcd_preview_cache = (
+                        pix.scaled(
+                            self.upd_lcd_image.size(),
+                            Qt.AspectRatioMode.KeepAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation,
+                        ),
+                        pix.scaled(
+                            self.lcd_image.size(),
+                            Qt.AspectRatioMode.KeepAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation,
+                        ),
+                    )
+                self._lcd_preview_cache_key = cache_key
+
+            if self._lcd_preview_cache:
+                big_pix, small_pix = self._lcd_preview_cache
                 self.upd_lcd_image.setPixmap(big_pix)
                 self.upd_lcd_image.show()
                 if hasattr(self, "upd_lcd_empty_state"):
                     self.upd_lcd_empty_state.hide()
 
-                small_pix = pix.scaled(
-                    self.lcd_image.size(),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation
-                )
                 self.lcd_image.setPixmap(small_pix)
                 self.lcd_image.show()
                 if hasattr(self, "lcd_empty_state"):
